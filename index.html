@@ -197,7 +197,7 @@
     <div class="brand-title">
       ⚡ NB ODDS v5.5
       <span class="badge">v4.9.2 PROFIT-MAX</span>
-      <span class="badge blue">CFG 5.3.0</span>
+      <span class="badge blue">CFG 5.4.0</span>
     </div>
     <div class="brand-sub" id="statusSub">5-Book Roster • 48H Default • NHL 3-Way Guard ON</div>
   </div>
@@ -430,11 +430,11 @@
   'use strict';
 
   // =========================================================================
-  // 1. CONSTANTS, ROSTER & STRATEGY v4.9.2 ENGINE CONFIG (CONFIG HUB v5.3.0)
+  // 1. CONSTANTS, ROSTER & STRATEGY v4.9.2 ENGINE CONFIG (CONFIG HUB v5.4.0)
   // =========================================================================
   const VERSION = '5.5';
   const STRAT_VERSION = 'v4.9.2';
-  const CFG_VERSION = '5.3.0';
+  const CFG_VERSION = '5.4.0';
   const LS_KEY = 'nb_odds_v55_state';
   const LS_CACHE = 'nb_odds_v55_cache';
   const LEGACY_KEYS = [
@@ -448,7 +448,7 @@
   const PIN_ALT_AH_VIG_FACTOR = 1.031;
   const MAX_STALE_MIN = 10;
 
-  // Strategy v4.9.2 / Config Hub v5.3.0 thresholds
+  // Strategy v4.9.2 / Config Hub v5.4.0 thresholds
   const V49 = {
     E2_MIN_EV_PCT: 3.0,            // Engine 2 default gate (>+180 dogs or >3.5% hold)
     E2_MIN_EV_LOW_HOLD_PCT: 2.0,   // Engine 2 Tier-A low-hold gate (-150 to +180 w/ Pin hold <= 3.5%)
@@ -1094,7 +1094,7 @@
   }
 
   // =========================================================================
-  // 6. CONFIG HUB WEB APP AUTO-LOGGER (v5.3.0 — SENDS TRUE DECIMAL FRACTIONS)
+  // 6. CONFIG HUB WEB APP AUTO-LOGGER (v5.4.0 — SENDS TRUE DECIMAL FRACTIONS)
   // =========================================================================
   async function logToConfigHub(result, presetLabel) {
     if (!state.hubUrl || !result) return;
