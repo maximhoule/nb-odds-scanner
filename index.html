@@ -776,6 +776,7 @@
     const mode = cfg.mode || state.mode || 'ev';
     const houseCash = cfg.houseCash || state.houseCash || 1000;
     const pinBal = cfg.pinBal || state.pinBal || 500;
+    const books = Array.isArray(cfg.books) ? cfg.books : state.books;
     const caps = getV49Caps(houseCash);
 
     const allLines = [];
@@ -800,7 +801,7 @@
       if (!pinBk || !pinBk.markets) continue;
 
       // Track blind spots per active soft book
-      for (const bkKey of state.books) {
+      for (const bkKey of books) {
         if (bkKey === 'pinnacle') continue;
         const found = ev.bookmakers.some(b => b.key === bkKey);
         if (!blindSpots[sportAbbr]) blindSpots[sportAbbr] = {};
@@ -810,7 +811,7 @@
 
       for (const softBk of ev.bookmakers) {
         if (softBk.key === 'pinnacle') continue;
-        if (!state.books.includes(softBk.key)) continue;
+        if (!books.includes(softBk.key)) continue;
         if (targetBook !== 'ALL' && softBk.key !== targetBook) continue;
         const bkMeta = BOOK_MAP[softBk.key] || { abbr: softBk.key.toUpperCase() };
 
@@ -942,9 +943,9 @@
                   optimal.push(row);
                 }
               } else if (mode === 'fb') {
-                const fbStake = Number(state.fbStake) || 10;
+                const fbStake = Number(cfg.fbStake ?? state.fbStake) || 10;
                 const mustHedge = fbStake > caps.fbUnhedgedMax;
-                if (dSoft >= (state.fbMinDec || 3.50) && dSoft <= (state.fbMaxDec || 5.55)) {
+                if (dSoft >= ((cfg.fbMinDec ?? state.fbMinDec) || 3.50) && dSoft <= ((cfg.fbMaxDec ?? state.fbMaxDec) || 5.55)) {
                   const hInfo = calcHedgeStakeSnr(fbStake, dSoft, dPinOpp);
                   if (!mustHedge && snrConvPct >= V49.FB_UNHEDGED_FLOOR_PCT) {
                     row.section = 'FREE_BET_UNHEDGED';
@@ -958,16 +959,16 @@
                   }
                 }
               } else if (mode === 'lh') {
-                if (dSoft >= (state.lhMinDec || 1.50) && (holdPct <= V49.LH_MAX_HOLD_PCT || evPct >= V49.ROLLOVER_MIN_EV_PCT)) {
+                if (dSoft >= ((cfg.lhMinDec ?? state.lhMinDec) || 1.50) && (holdPct <= V49.LH_MAX_HOLD_PCT || evPct >= V49.ROLLOVER_MIN_EV_PCT)) {
                   row.section = 'LOW_HOLD';
-                  const stake = Number(state.lhStake) || 50;
+                  const stake = Number(cfg.lhStake ?? state.lhStake) || 50;
                   row.rolloverEvDol = +((stake * evPct) / 100).toFixed(2);
                   optimal.push(row);
                 }
               } else if (mode === 'sc') {
-                const stake = Number(state.scStake) || 250;
-                if (dSoft >= (state.scMinDec || 1.80) && holdPct <= 5.5) {
-                  const sc = calcSecondChanceMetrics(stake, dSoft, dPinOpp, state.scRefundPct || 100, state.scFbConv || 70);
+                const stake = Number(cfg.scStake ?? state.scStake) || 250;
+                if (dSoft >= ((cfg.scMinDec ?? state.scMinDec) || 1.80) && holdPct <= 5.5) {
+                  const sc = calcSecondChanceMetrics(stake, dSoft, dPinOpp, (cfg.scRefundPct ?? state.scRefundPct) || 100, (cfg.scFbConv ?? state.scFbConv) || 70);
                   if (sc.hedge <= pinBal && sc.netLocked > 0) {
                     row.section = 'SECOND_CHANCE';
                     row.scInfo = sc;
@@ -985,12 +986,12 @@
     let parlays = [];
     if (mode === 'parlay') {
       parlays = buildOptimalParlays(allLines, {
-        legs: Number(state.parlayLegs) || 3,
-        minDec: Number(state.parlayMinDec) || 4.00,
-        maxDec: Number(state.parlayMaxDec) || 6.50,
-        boostPct: Number(state.parlayBoostPct) || 0,
-        stake: Number(state.parlayStake) || 25,
-        isFb: !!state.parlayIsFb,
+        legs: Number(cfg.parlayLegs ?? state.parlayLegs) || 3,
+        minDec: Number(cfg.parlayMinDec ?? state.parlayMinDec) || 4.00,
+        maxDec: Number(cfg.parlayMaxDec ?? state.parlayMaxDec) || 6.50,
+        boostPct: Number(cfg.parlayBoostPct ?? state.parlayBoostPct) || 0,
+        stake: Number(cfg.parlayStake ?? state.parlayStake) || 25,
+        isFb: cfg.parlayIsFb !== undefined ? !!cfg.parlayIsFb : !!state.parlayIsFb,
         houseCash
       });
     }
@@ -1574,14 +1575,15 @@
 
     // 33-40: End-to-End Demo Analyzer, Parlay Builder & Hub Scaling Guard
     const demo = buildDemoEvents();
-    const resEv = analyzeEvents(demo, { mode: 'ev', targetBook: 'ALL', horizonHrs: 48, houseCash: 1000, pinBal: 500 });
+    const testBooks = defaultState().books;
+    const resEv = analyzeEvents(demo, { mode: 'ev', targetBook: 'ALL', horizonHrs: 48, houseCash: 1000, pinBal: 500, books: testBooks });
     t('33. E2E Demo blocks Betway NHL 3-way anomaly', resEv.filteredLog.some(f => f.book === 'BW' && f.reason === 'nhl_3way_regulation_stripped_draw'));
     t('34. E2E Demo surfaces legit BV NHL +EV line underneath', resEv.optimal.some(o => o.book === 'BV' && o.sport === 'NHL'));
     t('35. E2E Demo never outputs BW NHL false positive', !resEv.lean.some(l => l.book === 'BW' && l.sport === 'NHL'));
     t('36. E2E Demo flags LV NBA blind spot', resEv.blindSpotList.some(b => b.bookAbbr === 'LV' && b.league === 'NBA'));
-    const resFb = analyzeEvents(demo, { mode: 'fb', targetBook: 'ALL', horizonHrs: 48, houseCash: 1000, pinBal: 500 });
+    const resFb = analyzeEvents(demo, { mode: 'fb', targetBook: 'ALL', horizonHrs: 48, houseCash: 1000, pinBal: 500, books: testBooks, fbStake: 10, fbMinDec: 3.50, fbMaxDec: 5.55 });
     t('37. E2E Demo Free Bet surfaces Clippers +315 unhedged', resFb.optimal.some(o => o.section === 'FREE_BET_UNHEDGED'));
-    const resPar = analyzeEvents(demo, { mode: 'parlay', targetBook: 'betvictor', horizonHrs: 48, houseCash: 1000, pinBal: 500 });
+    const resPar = analyzeEvents(demo, { mode: 'parlay', targetBook: 'betvictor', horizonHrs: 48, houseCash: 1000, pinBal: 500, books: testBooks, parlayLegs: 3, parlayMinDec: 4.00, parlayMaxDec: 6.50, parlayBoostPct: 0, parlayStake: 25, parlayIsFb: false });
     t('38. E2E Staggered Parlay Builder builds >=1 BV parlay', resPar.parlays.length >= 1 && resPar.parlays[0].staggered);
     t('39. Default 5-book roster excludes bwin_de', defaultState().books.length === 5 && !defaultState().books.includes('bwin_de'));
     t('40. Config Hub decimal fraction scaling (-2.5% -> -0.025)', Math.abs((-2.5 / 100) - (-0.025)) < 1e-9);
