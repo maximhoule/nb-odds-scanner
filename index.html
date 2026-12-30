@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0b1220">
-<title>NB ODDS v5.5 — Strategy v4.9.1 Profit-Max Scanner</title>
+<title>NB ODDS v5.5 — Strategy v4.9.2 Profit-Max Scanner</title>
 <style>
   :root {
     --bg: #0b1220;
@@ -196,7 +196,7 @@
   <div class="brand">
     <div class="brand-title">
       ⚡ NB ODDS v5.5
-      <span class="badge">v4.9.1 PROFIT-MAX</span>
+      <span class="badge">v4.9.2 PROFIT-MAX</span>
       <span class="badge blue">CFG 5.3.0</span>
     </div>
     <div class="brand-sub" id="statusSub">5-Book Roster • 48H Default • NHL 3-Way Guard ON</div>
@@ -213,13 +213,13 @@
   <div class="kpi-strip">
     <div class="kpi" id="kpiPin">
       <div class="kpi-lbl">PinBal ✎</div>
-      <div class="kpi-val" id="valPinBal">$715.34</div>
+      <div class="kpi-val" id="valPinBal">$500.00</div>
       <div class="kpi-sub">Hedge Liquidity</div>
     </div>
     <div class="kpi" id="kpiHouse">
       <div class="kpi-lbl">Pure House ✎</div>
-      <div class="kpi-val" id="valHouse">$1,766.97</div>
-      <div class="kpi-sub" id="valCapsSub">E2≤$53 • FB≤$88</div>
+      <div class="kpi-val" id="valHouse">$1,000.00</div>
+      <div class="kpi-sub" id="valCapsSub">E2≤$30 • FB≤$50</div>
     </div>
     <div class="kpi" id="kpiCredits">
       <div class="kpi-lbl">Odds Credits</div>
@@ -243,7 +243,7 @@
   <!-- MODE & PROMO CONTROLS -->
   <div class="card">
     <div class="card-hdr">
-      <span>🎯 Strategy v4.9.1 Execution Mode</span>
+      <span>🎯 Strategy v4.9.2 Execution Mode</span>
       <span class="badge purple" id="activeBookBadge">ALL (5 Books)</span>
     </div>
     <div class="mode-tabs">
@@ -397,7 +397,7 @@
 <div class="modal-bg" id="modalCalc">
   <div class="modal">
     <div class="modal-hdr">
-      <span>🧮 Strategy v4.9.1 Devig, Caps & Hedge Calculator</span>
+      <span>🧮 Strategy v4.9.2 Devig, Caps & Hedge Calculator</span>
       <button class="close-btn" data-close="modalCalc">✕</button>
     </div>
     <div id="capsSummary" class="banner blue" style="margin-bottom:10px;"></div>
@@ -430,10 +430,10 @@
   'use strict';
 
   // =========================================================================
-  // 1. CONSTANTS, ROSTER & STRATEGY v4.9.1 ENGINE CONFIG (CONFIG HUB v5.3.0)
+  // 1. CONSTANTS, ROSTER & STRATEGY v4.9.2 ENGINE CONFIG (CONFIG HUB v5.3.0)
   // =========================================================================
   const VERSION = '5.5';
-  const STRAT_VERSION = 'v4.9.1';
+  const STRAT_VERSION = 'v4.9.2';
   const CFG_VERSION = '5.3.0';
   const LS_KEY = 'nb_odds_v55_state';
   const LS_CACHE = 'nb_odds_v55_cache';
@@ -448,9 +448,13 @@
   const PIN_ALT_AH_VIG_FACTOR = 1.031;
   const MAX_STALE_MIN = 10;
 
-  // Strategy v4.9.1 / Config Hub v5.3.0 thresholds
+  // Strategy v4.9.2 / Config Hub v5.3.0 thresholds
   const V49 = {
-    E2_MIN_EV_PCT: 3.0,            // Engine 2 verified >= +3.0% Power/Shin edge
+    E2_MIN_EV_PCT: 3.0,            // Engine 2 default gate (>+180 dogs or >3.5% hold)
+    E2_MIN_EV_LOW_HOLD_PCT: 2.0,   // Engine 2 Tier-A low-hold gate (-150 to +180 w/ Pin hold <= 3.5%)
+    E2_LOW_HOLD_MAX_PCT: 3.5,
+    E2_LOW_HOLD_MIN_DEC: 1.66,
+    E2_LOW_HOLD_MAX_DEC: 2.80,
     E2_KELLY_LOW: 0.25,            // Quarter-Kelly lower bound
     E2_KELLY_HIGH: 0.33,           // Third-Kelly upper bound
     E2_MAX_BET_PCT: 0.03,          // Hard <= 3.0% Pure House Cash cap per bet
@@ -523,8 +527,8 @@
     return {
       apiKey: '',
       hubUrl: '',
-      pinBal: 715.34,
-      houseCash: 1766.97,
+      pinBal: 500.00,
+      houseCash: 1000.00,
       books: BOOK_CATALOG.filter(b => b.defaultOn).map(b => b.key),
       mode: 'ev',
       targetBook: 'ALL',
@@ -617,7 +621,7 @@
     const qs = decs.map(d => 1 / d);
     const sum = qs.reduce((a, b) => a + b, 0);
     if (sum <= 1.000001) return qs.map(q => q / sum);
-    let lo = 1.0, hi = 4.0;
+    let lo = 1.0, hi = 20.0;
     for (let i = 0; i < 60; i++) {
       const mid = 0.5 * (lo + hi);
       let s = 0;
@@ -635,7 +639,7 @@
     function shinProbs(z) {
       return qs.map(q => (Math.sqrt(z * z + 4 * (1 - z) * (q * q) / S) - z) / (2 * (1 - z)));
     }
-    let lo = 0.0, hi = 0.5;
+    let lo = 0.0, hi = 0.999999;
     for (let i = 0; i < 60; i++) {
       const mid = 0.5 * (lo + hi);
       const sumP = shinProbs(mid).reduce((a, b) => a + b, 0);
@@ -649,15 +653,22 @@
     const pp = devigPower(decs)[idx];
     const ps = devigShin(decs)[idx];
     const targetDec = decs[idx];
-    // Strategy v4.9.1: Mult on -150 to +150 (1.67 to 2.50); Power/Shin worst-case on dogs & 3-way soccer
+    // Strategy v4.9.2: Mult on -150 to +150 (1.67 to 2.50); Power/Shin worst-case on dogs & 3-way soccer
     if (!isThreeWay && targetDec >= 1.66 && targetDec <= 2.50) {
       return { pUse: Math.min(pm, pp), pMult: pm, pPow: pp, pShin: ps, method: 'Mult/Pow' };
     }
     return { pUse: Math.min(pp, ps), pMult: pm, pPow: pp, pShin: ps, method: 'Pow/Shin' };
   }
 
+  function getEngine2MinEv(dSoft, pinHoldPct, isSoccer3Way) {
+    if (!isSoccer3Way && pinHoldPct <= V49.E2_LOW_HOLD_MAX_PCT && dSoft >= V49.E2_LOW_HOLD_MIN_DEC && dSoft <= V49.E2_LOW_HOLD_MAX_DEC) {
+      return V49.E2_MIN_EV_LOW_HOLD_PCT;
+    }
+    return V49.E2_MIN_EV_PCT;
+  }
+
   function getV49Caps(houseCash) {
-    const h = Math.max(125, Number(houseCash) || 1766.97);
+    const h = Math.max(125, Number(houseCash) || 1000);
     return {
       e2Max: Math.floor(h * V49.E2_MAX_BET_PCT),
       fbUnhedgedMax: +(h * V49.FB_UNHEDGED_CAP_PCT).toFixed(2),
@@ -675,7 +686,7 @@
     const qk = Math.round(fk * V49.E2_KELLY_LOW);
     const tk = Math.round(fk * V49.E2_KELLY_HIGH);
     const cap = getV49Caps(houseCash).e2Max;
-    const rec = Math.min(cap, Math.max(10, qk));
+    const rec = Math.min(cap, Math.max(5, qk));
     return { stake: rec, qk: Math.min(cap, qk), tk: Math.min(cap, tk), capped: qk > cap };
   }
 
@@ -763,8 +774,8 @@
     const horizonMs = (cfg.horizonHrs || state.horizonHrs || 48) * 3600 * 1000;
     const targetBook = cfg.targetBook || state.targetBook || 'ALL';
     const mode = cfg.mode || state.mode || 'ev';
-    const houseCash = cfg.houseCash || state.houseCash || 1766.97;
-    const pinBal = cfg.pinBal || state.pinBal || 715.34;
+    const houseCash = cfg.houseCash || state.houseCash || 1000;
+    const pinBal = cfg.pinBal || state.pinBal || 500;
     const caps = getV49Caps(houseCash);
 
     const allLines = [];
@@ -850,6 +861,8 @@
             if (!pinSanity.ok) continue;
 
             const pinDecs = pinOuts.map(o => Number(o.price));
+            const pinSum = pinDecs.reduce((a, d) => a + 1 / d, 0);
+            const pinHoldPct = (1 - 1 / pinSum) * 100;
 
             for (const so of softOuts) {
               const pIdx = pinOuts.findIndex(po =>
@@ -920,11 +933,12 @@
 
               // Mode-Specific Gate Evaluation
               if (mode === 'ev') {
-                if (evPct >= V49.E2_MIN_EV_PCT) {
+                const e2Gate = getEngine2MinEv(dSoft, pinHoldPct, isSoccer3Way);
+                if (evPct >= e2Gate) {
                   const kelly = calcEngine2Stake(pWin, dSoft, houseCash);
                   row.section = 'ENGINE2_EV';
                   row.recStake = kelly.stake;
-                  row.kellyNote = `$${kelly.stake} (0.25x=$${kelly.qk} / 0.33x=$${kelly.tk} | Cap $${caps.e2Max})`;
+                  row.kellyNote = `$${kelly.stake} (0.25x=$${kelly.qk} / 0.33x=$${kelly.tk} | Cap $${caps.e2Max} | Gate +${e2Gate.toFixed(1)}%)`;
                   optimal.push(row);
                 }
               } else if (mode === 'fb') {
@@ -1019,23 +1033,30 @@
     }
     const results = [];
     for (const [bkKey, poolRaw] of Object.entries(byBook)) {
-      // Keep top 12 best-EV legs per book (max 1 per game)
-      const bestByGame = {};
+      // Keep up to top 3 best-EV legs per game, then top 18 overall per book
+      const byGame = {};
       for (const l of poolRaw) {
-        if (!bestByGame[l.eventId] || l.evPct > bestByGame[l.eventId].evPct) {
-          bestByGame[l.eventId] = l;
-        }
+        if (!byGame[l.eventId]) byGame[l.eventId] = [];
+        byGame[l.eventId].push(l);
       }
-      const pool = Object.values(bestByGame).sort((a, b) => b.evPct - a.evPct).slice(0, 12);
-      if (pool.length < opts.legs) continue;
+      const pool = Object.values(byGame)
+        .flatMap(arr => arr.sort((a, b) => b.evPct - a.evPct).slice(0, 3))
+        .sort((a, b) => b.evPct - a.evPct)
+        .slice(0, 18);
+      if (new Set(pool.map(l => l.eventId)).size < opts.legs) continue;
 
       const combos = [];
+      const usedEvents = new Set();
       function rec(start, chosen) {
         if (chosen.length === opts.legs) { combos.push([...chosen]); return; }
         for (let i = start; i < pool.length; i++) {
-          chosen.push(pool[i]);
+          const cand = pool[i];
+          if (usedEvents.has(cand.eventId)) continue;
+          usedEvents.add(cand.eventId);
+          chosen.push(cand);
           rec(i + 1, chosen);
           chosen.pop();
+          usedEvents.delete(cand.eventId);
         }
       }
       rec(0, []);
@@ -1253,11 +1274,22 @@
     document.getElementById('valHouse').textContent = '$' + Number(state.houseCash).toFixed(2);
     document.getElementById('valCapsSub').textContent = `E2≤$${caps.e2Max} • FB≤$${Math.round(caps.fbUnhedgedMax)}`;
     document.getElementById('valCredits').textContent = state.creditsLeft !== null ? `CR: ${state.creditsLeft}` : 'CR: --';
+    const softBooks = state.books.filter(k => k !== 'pinnacle' && BOOK_MAP[k]);
+    if (state.targetBook !== 'ALL' && !softBooks.includes(state.targetBook)) {
+      state.targetBook = 'ALL';
+      saveState();
+    }
+    const selBook = document.getElementById('selBook');
+    selBook.innerHTML = `<option value="ALL">ALL Soft Books</option>` + softBooks.map(k => {
+      const m = BOOK_MAP[k];
+      return `<option value="${k}">${m.name} (${m.abbr})</option>`;
+    }).join('');
+    selBook.value = state.targetBook;
     document.getElementById('activeBookBadge').textContent = state.targetBook === 'ALL'
       ? `ALL (${state.books.length} Books)` : (BOOK_MAP[state.targetBook]?.abbr || state.targetBook);
-    document.getElementById('selBook').value = state.targetBook;
     document.getElementById('selHorizon').value = String(state.horizonHrs);
     document.getElementById('selOddsFmt').value = state.oddsFmt;
+    document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === state.mode));
     document.getElementById('creditLockBanner').classList.toggle('hidden', !(state.creditsLeft !== null && state.creditsLeft <= MIN_CREDITS_LOCK));
   }
 
@@ -1266,7 +1298,7 @@
     const caps = getV49Caps(state.houseCash);
     if (state.mode === 'ev') {
       el.innerHTML = `<div class="banner green" style="margin-top:8px;">
-        <strong>Engine 2 Active (Secondary Soft Books Only — bet365 = $0):</strong> Gate <strong>≥ +3.0% Power/Shin</strong> • Sizing <strong>0.25x–0.33x Kelly</strong> capped at <strong>$${caps.e2Max}</strong> (3% Pure House Cash). NHL 3-Way Regulation Guard active (min 2-way implied sum 97%).
+        <strong>Engine 2 Active (Secondary Soft Books Only — bet365 = $0):</strong> Gate <strong>≥ +2.0%</strong> on -150 to +180 w/ Pin hold ≤ 3.5% • <strong>≥ +3.0%</strong> on &gt;+180 dogs or &gt;3.5% hold • Sizing <strong>0.25x–0.33x Kelly</strong> capped at <strong>$${caps.e2Max}</strong> (3% Pure House Cash). NHL 3-Way Regulation Guard active (min 2-way implied sum 97%).
       </div>`;
     } else if (state.mode === 'fb') {
       const unhedged = (Number(state.fbStake) || 10) <= caps.fbUnhedgedMax;
@@ -1370,7 +1402,7 @@
     } else {
       document.getElementById('optimalCount').textContent = `${res.optimal.length} plays`;
       if (!res.optimal.length) {
-        optEl.innerHTML = '<div class="banner">No lines cleared the Strategy v4.9.1 gate — stay disciplined ($0 risked).</div>';
+        optEl.innerHTML = '<div class="banner">No lines cleared the Strategy v4.9.2 gate — stay disciplined ($0 risked).</div>';
       } else {
         optEl.innerHTML = res.optimal.slice(0, 12).map((p, idx) => `
           <div class="play-card top">
@@ -1459,7 +1491,7 @@
   function updateCalculator() {
     const caps = getV49Caps(state.houseCash);
     document.getElementById('capsSummary').innerHTML =
-      `<strong>Live v4.9.1 Caps ($${Number(state.houseCash).toFixed(2)} Pure House):</strong> Engine 2 ≤ <strong>$${caps.e2Max}</strong> (3%) • Unhedged FB ≤ <strong>$${caps.fbUnhedgedMax}</strong> (5%) • Tier 2 Boost <strong>$${caps.t2Low}–$${caps.t2High}</strong> • Same-Slate Cap <strong>$${caps.slateLow}–$${caps.slateHigh}</strong>`;
+      `<strong>Live v4.9.2 Caps ($${Number(state.houseCash).toFixed(2)} Pure House):</strong> Engine 2 ≤ <strong>$${caps.e2Max}</strong> (3%) • Unhedged FB ≤ <strong>$${caps.fbUnhedgedMax}</strong> (5%) • Tier 2 Boost <strong>$${caps.t2Low}–$${caps.t2High}</strong> • Same-Slate Cap <strong>$${caps.slateLow}–$${caps.slateHigh}</strong>`;
     const dA = amToDec(document.getElementById('cPinA').value);
     const dB = amToDec(document.getElementById('cPinB').value);
     const dS = amToDec(document.getElementById('cSoft').value);
@@ -1508,14 +1540,14 @@
     t('15. Hull/Liv Draw +400 clears 76% Pow SNR', (d3p[1] * 4.00 * 100) >= 76.0);
     t('16. Conservative dog prob uses Pow/Shin', getConservativeProb([amToDec(-440), amToDec(362)], 1, false).method === 'Pow/Shin');
 
-    // 17-24: Strategy v4.9.1 sizing caps & hedge calculators
-    const caps = getV49Caps(1766.97);
-    t('17. Engine 2 3% cap == $53 on $1,766.97', caps.e2Max === 53);
-    t('18. Unhedged FB 5% cap == $88.35 on $1,766.97', caps.fbUnhedgedMax === 88.35);
-    t('19. Tier 2 range $44-$62 on $1,766.97', caps.t2Low === 44 && caps.t2High === 62);
-    t('20. Same-slate cap $265-$353', caps.slateLow === 265 && caps.slateHigh === 353);
-    const k1 = calcEngine2Stake(0.55, 2.00, 1766.97);
-    t('21. Engine 2 stake capped <= $53', k1.stake <= 53 && k1.stake >= 10);
+    // 17-24: Strategy v4.9.2 sizing caps, two-tier gate & hedge calculators
+    const caps = getV49Caps(1000);
+    t('17. Engine 2 3% cap == $30 on $1,000', caps.e2Max === 30);
+    t('18. Unhedged FB 5% cap == $50.00 on $1,000', caps.fbUnhedgedMax === 50.00);
+    t('19. Tier 2 range $25-$35 on $1,000', caps.t2Low === 25 && caps.t2High === 35);
+    t('20. Same-slate cap $150-$200', caps.slateLow === 150 && caps.slateHigh === 200);
+    const k1 = calcEngine2Stake(0.55, 2.00, 1000);
+    t('21. Engine 2 stake <= $30 & v4.9.2 two-tier gate', k1.stake <= 30 && k1.stake >= 5 && getEngine2MinEv(2.10, 2.5, false) === 2.0 && getEngine2MinEv(3.50, 2.5, false) === 3.0 && getEngine2MinEv(2.10, 4.0, false) === 3.0);
     const h1 = calcHedgeStakeSnr(250, 4.50, 1.30);
     t('22. $250 BB hedged @ +350 vs -333 locks ~$202', h1 && h1.hedge > 650 && h1.convPct > 75);
     const sc1 = calcSecondChanceMetrics(250, 2.50, 1.60, 100, 70);
@@ -1542,14 +1574,14 @@
 
     // 33-40: End-to-End Demo Analyzer, Parlay Builder & Hub Scaling Guard
     const demo = buildDemoEvents();
-    const resEv = analyzeEvents(demo, { mode: 'ev', targetBook: 'ALL', horizonHrs: 48, houseCash: 1766.97, pinBal: 715.34 });
+    const resEv = analyzeEvents(demo, { mode: 'ev', targetBook: 'ALL', horizonHrs: 48, houseCash: 1000, pinBal: 500 });
     t('33. E2E Demo blocks Betway NHL 3-way anomaly', resEv.filteredLog.some(f => f.book === 'BW' && f.reason === 'nhl_3way_regulation_stripped_draw'));
     t('34. E2E Demo surfaces legit BV NHL +EV line underneath', resEv.optimal.some(o => o.book === 'BV' && o.sport === 'NHL'));
     t('35. E2E Demo never outputs BW NHL false positive', !resEv.lean.some(l => l.book === 'BW' && l.sport === 'NHL'));
     t('36. E2E Demo flags LV NBA blind spot', resEv.blindSpotList.some(b => b.bookAbbr === 'LV' && b.league === 'NBA'));
-    const resFb = analyzeEvents(demo, { mode: 'fb', targetBook: 'ALL', horizonHrs: 48, houseCash: 1766.97, pinBal: 715.34 });
+    const resFb = analyzeEvents(demo, { mode: 'fb', targetBook: 'ALL', horizonHrs: 48, houseCash: 1000, pinBal: 500 });
     t('37. E2E Demo Free Bet surfaces Clippers +315 unhedged', resFb.optimal.some(o => o.section === 'FREE_BET_UNHEDGED'));
-    const resPar = analyzeEvents(demo, { mode: 'parlay', targetBook: 'betvictor', horizonHrs: 48, houseCash: 1766.97, pinBal: 715.34 });
+    const resPar = analyzeEvents(demo, { mode: 'parlay', targetBook: 'betvictor', horizonHrs: 48, houseCash: 1000, pinBal: 500 });
     t('38. E2E Staggered Parlay Builder builds >=1 BV parlay', resPar.parlays.length >= 1 && resPar.parlays[0].staggered);
     t('39. Default 5-book roster excludes bwin_de', defaultState().books.length === 5 && !defaultState().books.includes('bwin_de'));
     t('40. Config Hub decimal fraction scaling (-2.5% -> -0.025)', Math.abs((-2.5 / 100) - (-0.025)) < 1e-9);
@@ -1606,8 +1638,8 @@
 
   document.getElementById('btnSaveSettings').onclick = () => {
     state.apiKey = document.getElementById('inApiKey').value.trim();
-    state.pinBal = Number(document.getElementById('inPinBal').value) || 715.34;
-    state.houseCash = Number(document.getElementById('inHouseCash').value) || 1766.97;
+    state.pinBal = Number(document.getElementById('inPinBal').value) || 500;
+    state.houseCash = Number(document.getElementById('inHouseCash').value) || 1000;
     state.hubUrl = document.getElementById('inHubUrl').value.trim();
     const chosen = Array.from(document.querySelectorAll('#booksGrid input:checked')).map(i => i.value);
     if (!chosen.includes('pinnacle')) chosen.unshift('pinnacle');
